@@ -1,8 +1,9 @@
 """Planar curves with NumPy batch evaluation in parameter order."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 import math
+from numbers import Real
 
 import numpy as np
 
@@ -28,6 +29,10 @@ def _xy(values):
 
 
 class _Curve:
+    @property
+    def _native(self):
+        return self
+
     def evaluate(self, parameters, *, matrix: Affine = IDENTITY, direction=None):
         """Evaluate parameter samples, optionally with a derivative or unit direction.
 
@@ -57,6 +62,73 @@ class _Curve:
             if direction == "normal":
                 derivative *= 1j
         return xy, _xy(derivative).reshape(shape)
+
+
+@dataclass(frozen=True)
+class _Rotation:
+    unit: complex
+    translation: complex
+
+    @classmethod
+    def about(cls, value, pivot):
+        # Converter-only consumers can load the native curves without linear.
+        from anchorscad_lib.linear import Angle, angle
+
+        if not isinstance(value, (Angle, Real)):
+            raise TypeError("Rotation requires an anchorscad-linear Angle or a number in degrees")
+        radians = angle(degrees=value).radians()
+        pivot = complex(pivot)
+        if not all(map(math.isfinite, (radians, pivot.real, pivot.imag))):
+            raise ValueError("Rotation angle and pivot must be finite")
+        unit = complex(math.cos(radians), math.sin(radians))
+        # Use 1 - cos(angle) without cancellation for small angles.
+        translation = complex(2 * math.sin(radians / 2)**2, -unit.imag) * pivot
+        return cls(unit, translation)
+
+    def point(self, point):
+        return self.unit * point + self.translation
+
+
+@dataclass(frozen=True)
+class _RotatedCurve(_Curve):
+    """Rigidly transform a native curve without rebuilding its parameters."""
+
+    curve: _Curve
+    rotation: _Rotation
+
+    @classmethod
+    def from_curve(cls, curve, rotation):
+        if isinstance(curve, cls):
+            rotation = _Rotation(rotation.unit * curve.rotation.unit,
+                                 rotation.point(curve.rotation.translation))
+            curve = curve.curve
+        return cls(curve, rotation)
+
+    @property
+    def _native(self):
+        return self.curve
+
+    @property
+    def start(self):
+        return self.rotation.point(self.curve.start)
+
+    @property
+    def end(self):
+        return self.rotation.point(self.curve.end)
+
+    @cached_property
+    def ellipse(self):
+        ellipse = getattr(self.curve, "ellipse", None)
+        if ellipse is None:
+            return None
+        return replace(ellipse, x_axis=self.rotation.unit * ellipse.x_axis,
+                       y_axis=self.rotation.unit * ellipse.y_axis)
+
+    def _sample(self, t, with_derivative):
+        position, derivative = self.curve._sample(t, with_derivative)
+        if with_derivative:
+            derivative = self.rotation.unit * derivative
+        return self.rotation.point(position), derivative
 
 
 @dataclass(frozen=True)

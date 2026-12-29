@@ -101,6 +101,171 @@ combines edges without a unique source, the contour geometry is still
 available and the tangent data is omitted. The extrusion renderer receives
 sampled directions and positions.
 
+## Analytic paths and offsets
+
+Build a `Path` from ordered, closed `Contour` objects. Each `SourceSegment`
+has a unique caller-assigned string ID. Use `SourceSegment.from_curve` for one
+line, quadratic or cubic Bézier, positive-weight rational or polynomial
+`BezierSpan`, endpoint-defined SVG `Arc`, or center-defined `EllipticalArc`.
+Coordinates are complex numbers in a Cartesian XY plane. Lines and single spans
+default to `[0, 1]`. For a spline with several spans, supply one `CurveSpan` per
+span and give each its original knot interval, for example
+`CurveSpan(first, (2, 4))` and `CurveSpan(second, (4, 9))`. The native curve
+evaluates locally on `[0, 1]`; the public addresses use the supplied domain.
+
+```python
+from pythonopenscad_path import Contour, Line, Path, SourceAddress, SourceSegment
+
+points = (0j, 10 + 0j, 10 + 10j, 10j)
+names = ("bottom", "right", "top", "left")
+edges = tuple(
+    SourceSegment.from_curve(name, Line(a, b))
+    for name, a, b in zip(names, points, points[1:] + points[:1])
+)
+path = Path((Contour(edges),), fill_rule="even_odd")
+address = SourceAddress("bottom", 0.42)
+design = path.frame(address)                  # position (4.2, 0)
+inset = path.offset(-1)
+cut = inset.frame(address)                    # position (4.2, 1)
+expanded = path.offset(2)
+round_join = next(p for p in expanded.rings[0] if p.join_id)
+join_frame = expanded.frame(round_join.address(0.5))
+```
+
+- `Path` supports the `even_odd` and `nonzero` fill rules with simple, disjoint
+  or strictly nested source contours. Source order and parameters are retained.
+  A design frame's tangent points toward increasing source parameter. Its normal
+  points out of the material on active boundaries and to the right of increasing
+  parameter on contours suppressed by the fill rule.
+- `Path.offset(d)` returns an `OffsetBoundary`. Positive distances expand
+  material and shrink holes. Negative distances erode material. Zero returns the
+  original active boundaries. Each ring leaves material on its left.
+  `BoundaryPiece.source_id` and the ascending `t_range` describe the surviving
+  original interval. `direction` and `traversal_range` give its orientation.
+  A regular offset position is the source point plus `d` times its outward
+  normal at the same parameter. A boundary frame gives the tangent in ring
+  traversal order and the outward normal.
+- A round join has its own `JoinId`, formed from the incoming and outgoing
+  one-sided source addresses, and its own angular parameter, originally
+  `[0, 1]`. A surviving join piece may occupy a subinterval. Join frames
+  evaluate on the circular arc. At each original knot, use
+  `SourceAddress(id, t, "left")` for the span on the lower-parameter side or
+  `"right"` for the higher-parameter side. The default selects the right span,
+  or the left span at the final endpoint. At a corner between source segments,
+  each segment provides its own endpoint frame. At a trim intersection, each
+  incident piece provides its endpoint frame through `piece.address(t)`.
+- `OffsetBoundary.frame(address)` raises `BoundaryAnchorError` with a
+  `reason` of `parameter_trimmed`, `segment_disappeared`, or
+  `join_unavailable`. Original design anchors remain available through
+  `Path.frame`. The boundary uses the input address directly.
+- `OffsetBoundary.sample(tolerance=...)` returns rings of sampled pieces.
+  Every `BoundarySample` contains an address and frame. Both sides of each
+  piece junction are present, including the closing junction of a ring.
+  To correlate two offsets, intersect the intervals of pieces with the same
+  source ID and choose shared parameters there. Each piece can then evaluate
+  those parameters directly. The same scheme applies to equal join IDs.
+  Sample counts, vertex indices, and ring order may change across offsets.
+
+`Path.azimuth(segment_id, angle, t_range=None, root=0)` returns a source
+address. The target normal is the reference normal rotated counterclockwise by
+`angle` radians. The first endpoint of `t_range` defines the reference and the
+search walks toward the second endpoint. The default range is the whole source
+segment in increasing parameter order. Roots are indexed from zero in that
+search order and normal directions distinguish opposite headings. A matching
+straight interval contributes its first parameter in search order, once per
+contiguous continuum. A missing root raises `AzimuthError`.
+`OffsetBoundary.azimuth` applies the same selection on the original path and
+checks whether that exact root survives. A trimmed root keeps its index.
+
+### Rotation and bounds
+
+`Path.rotated(angle, about=0j)` and `OffsetBoundary.rotated(angle, about=0j)`
+return new geometry rotated counterclockwise around the given complex XY point.
+Both accept plain numbers in degrees or an `Angle` from `anchorscad_lib.linear`.
+For example, `30`, `angle(30)`, and `angle(radians=math.pi / 6)` describe
+the same rotation.
+Source IDs, original parameters, one-sided knot
+addresses, and round-join addresses retain their meaning. Frames rotate
+with the geometry. For an existing boundary, rotation carries over the
+resolved rings and trim intervals, and `rotated_boundary.path` is the
+correspondingly rotated design path.
+
+```python
+from anchorscad_lib.linear import angle
+
+turned = inset.rotated(angle(30), about=5 + 5j)
+same_anchor = turned.frame(address)
+lower_xy, upper_xy = turned.bounds()
+```
+
+`bounds()` on either type returns `((min_x, min_y), (max_x, max_y))` in
+the current axes, or `None` for empty geometry. Path bounds cover the source
+curves. Boundary bounds cover the surviving pieces and round joins.
+Bounds use endpoints, including knots and trim limits, and interior
+coordinate extrema of the analytic curves. For regular constant-distance
+offset pieces, the source stationary parameters also locate offset extrema.
+For coordinate-constant spans the endpoints supply that coordinate.
+Bounds are independent of sampling density. They use floating-point
+arithmetic and numerical root isolation for Bézier extrema, and boundary
+bounds inherit the precision of the resolved trim parameters.
+
+### Resolution and supported topology
+
+`Path.tolerance` is in coordinate units and defaults to `0.0001`. Source
+distance and fill tests use chord traces with a fraction of that tolerance.
+Offset topology uses adaptive chord probes to seed intersections. The solver
+refines transverse intersections against the analytic candidates and uses the
+resulting parameters as trim limits. Sampling uses adaptive chord probes with
+its own optional tolerance. Frame evaluation always uses the analytic curve.
+The chord probes are numerical estimates, and topology and root isolation
+require features and events separated at the working resolution. Nearly
+coincident events, near-tangencies, and high-curvature features smaller than
+the trace resolution can be unresolved. Reduce tolerance for finer features,
+subject to floating-point precision and subdivision limits. Use the returned
+piece endpoints when addressing computed trims.
+
+The solver handles regular line, Bézier, and elliptical curve offsets,
+including supported component splits, merges, and deletions. Exact
+coincident candidates, unresolved ring connections, and detected singular
+or reversing surviving offset frames raise `PathTopologyError`. Source
+contours must close to positional precision and resolved crossings or
+touches are rejected. Source curves with undefined tangents are rejected.
+The analytic API accepts programmatically supplied curves. The existing SVG
+and DXF import functions continue to return sampled polygon rings.
+
+### Variable sweep outlines with PathFactory
+
+Subclass `PathFactory` to describe an outline that changes along a sweep.
+The original segment IDs and span domains carry correspondence between layers
+where they describe the same feature.
+
+- `samples()` yields strictly increasing normalized parameters `r` from
+  zero to one, with both endpoints. `parameters()` snapshots and validates
+  this schedule.
+- `layer(r)` returns a `PathFactoryLayer(position, outline, contours=...)`
+  for any `r` in that interval. The finite physical position is a height for
+  linear sweeps or an angle in degrees for rotational sweeps. The outline
+  is a `Path` or a resolved `OffsetBoundary`. A layer with several rings
+  supplies a stable string name for every ring in `contours`, using one
+  retained source or join address as the selector for each ring.
+- `derivative(r, address)` returns exact `(dx/dr, dy/dr, dposition/dr)`
+  at the fixed `SourceAddress` or `JoinAddress`, in local outline coordinates
+  before placement. Return `None` where that derivative is unavailable.
+- `boundaries(r)` optionally maps stable feature names to retained addresses.
+  A consumer can insert and pin those vertices even when their parameters or
+  source IDs change. Use one-sided source addresses when selecting a side
+  of a curve junction.
+
+Use `PathFactoryApex(position, point)` from `layer(0)` or `layer(1)` when
+the contour collapses to one finite local XY point. The position has the same
+units as a regular layer. The apex has no outline or boundary selectors.
+For analytic shading, implement `apex_tangent(r, address)` to return the
+limiting local XY tangent in ring traversal order. Supply the corresponding
+one-sided `derivative(r, address)` at the same address. The address comes from
+the adjacent contour and can be inside a curve span. Consumers can use face
+normals when a tangent or derivative is unavailable or their transformed
+cross product vanishes.
+
 ## Development and distribution
 
 ```sh

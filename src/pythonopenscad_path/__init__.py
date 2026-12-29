@@ -1,11 +1,25 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""Convert planar SVG or DXF geometry into contours for extrusion.
+"""Represent analytic planar paths and convert SVG or DXF geometry into contours.
 
 Canonical source: https://github.com/owebeeone/pythonopenscad-path
 The Python OpenSCAD distribution includes the license in pythonopenscad/LICENSE.
 """
 
+from ._curves import Arc, BezierSpan, CubicBezier, EllipticalArc, Line, QuadraticBezier
 from ._dxf import dxf_to_contours
+from ._factory import PathAddress, PathFactory, PathFactoryApex, PathFactoryLayer
+from ._path import (
+    AzimuthError, BoundaryAnchorError, BoundaryPiece, BoundarySample, Contour,
+    CurveSpan, Frame, JoinAddress, JoinId, OffsetBoundary, Path,
+    PathTopologyError, SourceAddress, SourceSegment,
+)
 from ._svg import svg_to_contours
 
-__all__ = ["dxf_to_contours", "svg_to_contours"]
+__all__ = [
+    "Arc", "AzimuthError", "BezierSpan", "BoundaryAnchorError", "BoundaryPiece",
+    "BoundarySample", "Contour", "CubicBezier", "CurveSpan", "EllipticalArc",
+    "Frame", "JoinAddress", "JoinId", "Line", "OffsetBoundary", "Path",
+    "PathAddress", "PathFactory", "PathFactoryApex", "PathFactoryLayer",
+    "PathTopologyError", "QuadraticBezier", "SourceAddress", "SourceSegment",
+    "dxf_to_contours", "svg_to_contours",
+]
