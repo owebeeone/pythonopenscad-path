@@ -5,11 +5,47 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 import math
 from types import MappingProxyType
+from typing import Literal
 
 from ._path import JoinAddress, OffsetBoundary, Path, SourceAddress
 
 
 PathAddress = SourceAddress | JoinAddress
+
+
+@dataclass(frozen=True)
+class PathFactorySamplingContext:
+    """Sweep settings for selecting extra sections in normalized parameter space."""
+
+    extent: float
+    mode: Literal["linear", "rotational"]
+    tolerance: float
+    twist: float = 0.
+    scale: tuple[float, float] = (1., 1.)
+    slices: int | None = None
+    fn: int | None = None
+    fa: float | None = None
+    fs: float | None = None
+    path_fn: int | None = None
+    path_fa: float | None = None
+    path_fs: float | None = None
+
+    def __post_init__(self):
+        from ._sampling import validate_resolution
+
+        validate_resolution(self.path_fn, self.path_fa, self.path_fs)
+        if self.mode not in ("linear", "rotational"):
+            raise ValueError("PathFactory sampling mode must be linear or rotational")
+        if not math.isfinite(self.extent) or self.extent == 0 or not math.isfinite(self.twist):
+            raise ValueError("PathFactory sampling needs a finite nonzero extent and finite twist")
+        if not math.isfinite(self.tolerance) or self.tolerance <= 0:
+            raise ValueError("PathFactory sampling tolerance must be finite and positive")
+        x, y = self.scale
+        if not all(math.isfinite(value) and value > 0 for value in (x, y)):
+            raise ValueError("PathFactory sampling scale must contain two positive finite factors")
+        if self.slices is not None and self.slices < 1:
+            raise ValueError("PathFactory sampling slices must be positive")
+        object.__setattr__(self, "scale", (x, y))
 
 
 @dataclass(frozen=True)
@@ -78,11 +114,20 @@ class PathFactory(ABC):
         """Map stable feature names to addresses to pin between sampled layers."""
         return {}
 
-    def parameters(self) -> tuple[float, ...]:
+    def additional_samples(self, context: PathFactorySamplingContext) -> Iterable[float]:
+        """Suggest additional parameters for the sweep settings."""
+        return ()
+
+    def parameters(self, context: PathFactorySamplingContext | None = None) -> tuple[float, ...]:
         """Return a validated snapshot of the factory's sampling schedule."""
         samples = tuple(float(value) for value in self.samples())
         if (len(samples) < 2 or samples[0] != 0. or samples[-1] != 1.
                 or not all(map(math.isfinite, samples))
                 or any(a >= b for a, b in zip(samples, samples[1:]))):
             raise ValueError("PathFactory samples must strictly increase from 0 to 1")
-        return samples
+        if context is None:
+            return samples
+        extra = tuple(float(value) for value in self.additional_samples(context))
+        if any(not 0. <= value <= 1. for value in extra):
+            raise ValueError("Additional PathFactory samples must be finite and within [0, 1]")
+        return tuple(sorted(set(samples).union(extra)))

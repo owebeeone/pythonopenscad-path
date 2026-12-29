@@ -312,6 +312,22 @@ class BoundaryPiece:
         self.address(t)
         return self._candidate.frame(t)
 
+    def sample(self, tolerance=1e-4, *, fn=None, fa=None, fs=None) -> tuple[BoundarySample, ...]:
+        """Sample in traversal order, using fn or angle/length when supplied."""
+        from ._sampling import uniform_parameters, validate_resolution
+        from ._topology import trace
+
+        validate_resolution(fn, fa, fs)
+        if fn is not None:
+            parameters = uniform_parameters(self.traversal_range, 1 if self._candidate.linear else fn)
+        elif fa is not None or fs is not None:
+            parameters = self._candidate.sampling_parameters(self.traversal_range, fa=fa, fs=fs)
+        else:
+            if not math.isfinite(tolerance) or tolerance <= 0:
+                raise ValueError("tolerance must be finite and positive")
+            parameters = trace(self._candidate, self.traversal_range, tolerance)[0]
+        return tuple(BoundarySample(self.address(t), self.frame(t)) for t in parameters)
+
 
 @dataclass(frozen=True)
 class OffsetBoundary:
@@ -365,18 +381,15 @@ class OffsetBoundary:
         return xy_bounds(piece._candidate.extent_points(piece.t_range)
                          for ring in self.rings for piece in ring)
 
-    def sample(self, tolerance=None) -> tuple[tuple[tuple[BoundarySample, ...], ...], ...]:
+    def sample(self, tolerance=None, *, fn=None, fa=None, fs=None) -> tuple[tuple[tuple[BoundarySample, ...], ...], ...]:
         """Return rings of sampled pieces, including both addresses at each corner."""
-        from ._topology import trace
+        from ._sampling import validate_resolution
 
+        validate_resolution(fn, fa, fs)
         tolerance = self.path.tolerance if tolerance is None else tolerance
         if not math.isfinite(tolerance) or tolerance <= 0:
             raise ValueError("tolerance must be finite and positive")
         return tuple(
-            tuple(
-                tuple(BoundarySample(piece.address(t), piece.frame(t))
-                      for t in trace(piece._candidate, piece.traversal_range, tolerance)[0])
-                for piece in ring
-            )
+            tuple(piece.sample(tolerance, fn=fn, fa=fa, fs=fs) for piece in ring)
             for ring in self.rings
         )

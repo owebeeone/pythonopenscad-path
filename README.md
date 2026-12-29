@@ -166,6 +166,21 @@ join_frame = expanded.frame(round_join.address(0.5))
   those parameters directly. The same scheme applies to equal join IDs.
   Sample counts, vertex indices, and ring order may change across offsets.
 
+`OffsetBoundary.sample(fa=..., fs=...)` selects angle in degrees and length
+in outline units, and `fn=...` takes precedence for curved pieces. A native
+curve also provides `sample_parameters(fa=..., fs=...)` in its local
+`[0, 1]` domain. Omitting the settings from boundary sampling keeps the
+chord-tolerance sampler.
+
+For a circle, the full-turn fragment count follows the OpenSCAD rule:
+take the smaller of `360/fa` and `circumference/fs`, round up with a floor
+of five, and scale that count to the retained arc before rounding up again.
+An omitted setting is left out of the comparison. Tiny circles use the
+OpenSCAD three-fragment rule. For other curves, subdivision estimates
+interior tangent turn and arc length and meets both supplied limits.
+Lines respond to length only. The estimates use finite probes and subdivision
+limits. Boundary samples retain the original piece endpoints and addresses.
+
 `Path.azimuth(segment_id, angle, t_range=None, root=0)` returns a source
 address. The target normal is the reference normal rotated counterclockwise by
 `angle` radians. The first endpoint of `t_range` defines the reference and the
@@ -242,6 +257,13 @@ where they describe the same feature.
 - `samples()` yields strictly increasing normalized parameters `r` from
   zero to one, with both endpoints. `parameters()` snapshots and validates
   this schedule.
+- Override `additional_samples(context)` to add parameters for a particular
+  sweep. The optional hook receives a `PathFactorySamplingContext` with the
+  signed physical extent, sweep mode, total twist in degrees, final XY scale,
+  requested slices, world-space tolerance, and effective `fn`, `fa`, and
+  `fs` settings, plus `path_fn`, `path_fa`, and `path_fs` for the outlines.
+  `parameters(context)` merges these additions with the
+  required `samples()` values. Renderers may insert further layers.
 - `layer(r)` returns a `PathFactoryLayer(position, outline, contours=...)`
   for any `r` in that interval. The finite physical position is a height for
   linear sweeps or an angle in degrees for rotational sweeps. The outline

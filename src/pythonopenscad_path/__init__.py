@@ -7,7 +7,7 @@ The Python OpenSCAD distribution includes the license in pythonopenscad/LICENSE.
 
 from ._curves import Arc, BezierSpan, CubicBezier, EllipticalArc, Line, QuadraticBezier
 from ._dxf import dxf_to_contours
-from ._factory import PathAddress, PathFactory, PathFactoryApex, PathFactoryLayer
+from ._factory import PathAddress, PathFactory, PathFactoryApex, PathFactoryLayer, PathFactorySamplingContext
 from ._path import (
     AzimuthError, BoundaryAnchorError, BoundaryPiece, BoundarySample, Contour,
     CurveSpan, Frame, JoinAddress, JoinId, OffsetBoundary, Path,
@@ -19,7 +19,7 @@ __all__ = [
     "Arc", "AzimuthError", "BezierSpan", "BoundaryAnchorError", "BoundaryPiece",
     "BoundarySample", "Contour", "CubicBezier", "CurveSpan", "EllipticalArc",
     "Frame", "JoinAddress", "JoinId", "Line", "OffsetBoundary", "Path",
-    "PathAddress", "PathFactory", "PathFactoryApex", "PathFactoryLayer",
+    "PathAddress", "PathFactory", "PathFactoryApex", "PathFactoryLayer", "PathFactorySamplingContext",
     "PathTopologyError", "QuadraticBezier", "SourceAddress", "SourceSegment",
     "dxf_to_contours", "svg_to_contours",
 ]

@@ -33,6 +33,21 @@ class _Curve:
     def _native(self):
         return self
 
+    def sample_parameters(self, *, fa=None, fs=None):
+        """Return native parameters for angle/length sampling, including both ends."""
+        from ._sampling import circle_radius, curve_parameters, uniform_parameters, validate_resolution
+
+        validate_resolution(None, fa, fs)
+        if fa is None and fs is None:
+            return uniform_parameters((0., 1.), 1)
+        ellipse = getattr(self, "ellipse", None)
+        return curve_parameters(
+            self, (0., 1.), lambda t: self._sample(t, True), fa=fa, fs=fs,
+            linear=isinstance(self._native, Line)
+            or (isinstance(self._native, Arc) and ellipse is None),
+            radius=circle_radius(self), sweep=ellipse.sweep_angle if ellipse is not None else None,
+        )
+
     def evaluate(self, parameters, *, matrix: Affine = IDENTITY, direction=None):
         """Evaluate parameter samples, optionally with a derivative or unit direction.
 

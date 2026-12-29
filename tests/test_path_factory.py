@@ -81,3 +81,39 @@ def test_apex_is_an_explicit_finite_section():
     for position, point in ((float("nan"), 0j), (10., complex(0., float("inf")))):
         with pytest.raises(ValueError, match="apex position and point must be finite"):
             PathFactoryApex(position, point)
+
+
+def test_sampling_context_adds_to_required_parameters_and_keeps_legacy_samples():
+    from pythonopenscad_path import PathFactorySamplingContext
+
+    context = PathFactorySamplingContext(-180., "rotational", .02, fn=36, fa=5., fs=1.)
+    assert Expanding().parameters(context) == (0., .2, 1.)
+    assert context.extent == -180. and context.mode == "rotational"
+    assert context.tolerance == .02 and context.fn == 36
+
+    class Informed(Expanding):
+        def additional_samples(self, settings):
+            assert settings is context
+            return (.75, .2, .5)
+
+    assert Informed().parameters() == (0., .2, 1.)
+    assert Informed().parameters(context) == (0., .2, .5, .75, 1.)
+
+
+def test_sampling_hook_errors_propagate_and_additions_must_be_in_range():
+    from pythonopenscad_path import PathFactorySamplingContext
+
+    context = PathFactorySamplingContext(10., "linear", .01, scale=(1.5, .5), slices=4)
+
+    class BadHook(Expanding):
+        def additional_samples(self, settings):
+            raise TypeError("failure inside factory sampling")
+
+    class BadParameter(Expanding):
+        def additional_samples(self, settings):
+            return (float("nan"),)
+
+    with pytest.raises(TypeError, match="failure inside factory sampling"):
+        BadHook().parameters(context)
+    with pytest.raises(ValueError, match="Additional PathFactory samples"):
+        BadParameter().parameters(context)

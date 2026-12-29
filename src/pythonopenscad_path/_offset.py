@@ -62,6 +62,31 @@ class Candidate:
     def values(self, t):
         return self.evaluate(t)[0]
 
+    def sampling_parameters(self, t_range, *, fa, fs):
+        from ._curves import Arc
+        from ._sampling import circle_radius, curve_parameters
+
+        curve = self.span.curve
+        ellipse = getattr(curve, "ellipse", None)
+        radius = circle_radius(curve)
+        sweep = None
+        if ellipse is not None:
+            a, b = self.span.t_range
+            sweep = ellipse.sweep_angle * abs(t_range[1] - t_range[0]) / (b - a)
+            if radius is not None and self.distance:
+                _, velocity, _ = self._evaluate_local(np.asarray(.5), derivative=True)
+                radius = float(abs(velocity / ellipse.sweep_angle))
+
+        def evaluate(t):
+            point, derivative, _ = self.evaluate(t, derivative=True)
+            return point, derivative
+
+        return curve_parameters(
+            curve, t_range, evaluate, fa=fa, fs=fs,
+            linear=self.linear or (isinstance(curve._native, Arc) and ellipse is None),
+            radius=radius, sweep=sweep,
+        )
+
     def extent_points(self, t_range):
         # The derivative of a regular constant-distance offset is collinear
         # with the source derivative. Joins use their own curve with distance 0.
