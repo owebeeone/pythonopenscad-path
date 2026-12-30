@@ -1,0 +1,17 @@
+[project]
+name = "pythonopenscad-path"
+branch = "main"
+remote = "origin"
+tag_prefix = "v"
+github_repo = "owebeeone/pythonopenscad-path"
+
+[python]
+manifest = "pyproject.toml"
+version = "static"
+
+[release]
+checks = [
+  ["uv", "run", "--isolated", "--no-project", "--with", ".[test]", "--python", "3.10", "python", "-m", "pytest", "-q"],
+  ["uv", "build", "--out-dir", "dist"],
+]
+github_notes = "Python OpenSCAD Path {tag} provides analytic curves, offsets, factory sampling, source provenance and SVG/DXF conversion. This source release is for bundling in Python OpenSCAD."
