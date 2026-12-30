@@ -1,13 +1,32 @@
 # Python OpenSCAD Path
 
-Converts filled SVG paths and DXF outlines into polygon contours. The converter
-has no dependency on AnchorSCAD Core, Python OpenSCAD, or Manifold.
+Path provides analytic curves, offsets, anchors and SVG/DXF conversion.
+For modeling, use `pythonopenscad.path` and the
+[Python OpenSCAD sweep guide](https://github.com/owebeeone/pythonopenscad#extrude-an-analytic-path).
+The examples below use the low-level package from this source checkout.
+
+## Convert a drawing
+
+This example creates two temporary drawings and reads their outlines.
 
 ```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import ezdxf
 from pythonopenscad_path import dxf_to_contours, svg_to_contours
 
-svg_contours = svg_to_contours("profile.svg")
-dxf_contours = dxf_to_contours("profile.dxf", layer="CUT")
+with TemporaryDirectory() as folder:
+    svg = Path(folder) / "profile.svg"
+    svg.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="10mm" '
+                   'height="10mm" viewBox="0 0 10 10"><path d="M0 0H10V10H0Z"/></svg>')
+    dxf = Path(folder) / "profile.dxf"
+    doc = ezdxf.new()
+    doc.layers.add("CUT")
+    doc.modelspace().add_lwpolyline([(0, 0), (10, 0), (10, 10), (0, 10)],
+                                    close=True, dxfattribs={"layer": "CUT"})
+    doc.saveas(dxf)
+    assert len(svg_to_contours(svg)) == len(dxf_to_contours(dxf, layer="CUT")) == 1
 ```
 
 Both functions return rings with implicit closure. Outer boundaries run
@@ -207,7 +226,13 @@ correspondingly rotated design path.
 
 ```python
 from anchorscad_lib.linear import angle
+from pythonopenscad_path import Contour, Line, Path, SourceAddress, SourceSegment
 
+points = (0j, 10+0j, 10+10j, 10j)
+edges = tuple(SourceSegment.from_curve(str(i), Line(a, b))
+              for i, (a, b) in enumerate(zip(points, points[1:] + points[:1])))
+inset = Path((Contour(edges),)).offset(-1)
+address = SourceAddress("0", 0.42)
 turned = inset.rotated(angle(30), about=5 + 5j)
 same_anchor = turned.frame(address)
 lower_xy, upper_xy = turned.bounds()
@@ -250,6 +275,9 @@ and DXF import functions continue to return sampled polygon rings.
 
 ### Variable sweep outlines with PathFactory
 
+See the [worked factory example](https://github.com/owebeeone/pythonopenscad#vary-an-outline-with-a-pathfactory)
+for a widening section with an exact wall derivative.
+
 Subclass `PathFactory` to describe an outline that changes along a sweep.
 The original segment IDs and span domains carry correspondence between layers
 where they describe the same feature.
@@ -288,27 +316,6 @@ the adjacent contour and can be inside a curve span. Consumers can use face
 normals when a tangent or derivative is unavailable or their transformed
 cross product vanishes.
 
-## Development and distribution
-
-```sh
-uv run --extra test pytest
-```
-
-The converter parses path geometry using the
-[SVG path grammar](https://www.w3.org/TR/SVG2/paths.html#PathDataBNF) and
-[elliptical arc conversion](https://www.w3.org/TR/SVG2/implnote.html#ArcImplementationNotes).
-NumPy evaluates the curves, and Pyclipper (MIT, with the Clipper core under the
-Boost Software License) resolves polygon fill rules. DXF reading uses
-[ezdxf](https://ezdxf.readthedocs.io/en/stable/), with the same NumPy evaluators
-and contour operations used for both formats. The converter source lives in this
-repository and Python OpenSCAD ships a synchronized private copy. Python OpenSCAD's
-regular package release carries the converter.
-
-## License
-
-Python OpenSCAD Path is licensed under LGPL-2.1-or-later, the same license
-as Python OpenSCAD. See [LICENSE](LICENSE) for the GNU LGPL 2.1 text.
-
 ### Track the caller of a path operation
 
 Analytic curve constructors, CurveSpan, SourceSegment (including
@@ -341,3 +348,24 @@ Locations are excluded from dataclass comparison, hashing and repr. Raw
 filenames may contain local paths. Map them to verified repository-relative
 paths before publishing. Automatic capture requires Python frame support and
 returns None when the frame is unavailable.
+
+## Development and distribution
+
+```sh
+uv run --extra test pytest
+```
+
+The converter parses path geometry using the
+[SVG path grammar](https://www.w3.org/TR/SVG2/paths.html#PathDataBNF) and
+[elliptical arc conversion](https://www.w3.org/TR/SVG2/implnote.html#ArcImplementationNotes).
+NumPy evaluates the curves, and Pyclipper (MIT, with the Clipper core under the
+Boost Software License) resolves polygon fill rules. DXF reading uses
+[ezdxf](https://ezdxf.readthedocs.io/en/stable/), with the same NumPy evaluators
+and contour operations used for both formats. The converter source lives in this
+repository and Python OpenSCAD ships a synchronized private copy. Python OpenSCAD's
+regular package release carries the converter.
+
+## License
+
+Python OpenSCAD Path is licensed under LGPL-2.1-or-later, the same license
+as Python OpenSCAD. See [LICENSE](LICENSE) for the GNU LGPL 2.1 text.
