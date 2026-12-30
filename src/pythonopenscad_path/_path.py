@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 
+from ._provenance import SourceLocation, provenance_field
+from ._provenance import capture_provenance
 from ._analytic import direction_roots, extent_parameters, validate_curve, xy_bounds
 from ._curves import (
     Arc, BezierSpan, CubicBezier, EllipticalArc, Line, QuadraticBezier,
@@ -18,6 +20,7 @@ if TYPE_CHECKING:
     from anchorscad_lib.linear import Angle
 
 
+_AUTO = object()
 Curve = Line | QuadraticBezier | CubicBezier | BezierSpan | Arc | EllipticalArc | _RotatedCurve
 Side = Literal["left", "right"]
 Bounds = tuple[tuple[float, float], tuple[float, float]]
@@ -83,6 +86,7 @@ class CurveSpan:
     """A native curve over an increasing interval of the source parameter."""
 
     curve: Curve
+    provenance: SourceLocation | None = provenance_field()
     t_range: tuple[float, float] = (0., 1.)
 
     def __post_init__(self):
@@ -111,7 +115,7 @@ class CurveSpan:
         return Frame(complex(point), tangent, -1j * orientation * tangent)
 
     def _rotated(self, rotation):
-        return CurveSpan(_RotatedCurve.from_curve(self.curve, rotation), self.t_range)
+        return replace(self, curve=_RotatedCurve.from_curve(self.curve, rotation))
 
     def _extent_parameters(self, t_range):
         lo, hi = t_range
@@ -122,6 +126,7 @@ class CurveSpan:
 class SourceSegment:
     id: str
     spans: tuple[CurveSpan, ...]
+    provenance: SourceLocation | None = provenance_field()
 
     def __post_init__(self):
         object.__setattr__(self, "spans", tuple(self.spans))
@@ -132,8 +137,10 @@ class SourceSegment:
                 raise ValueError("Source span parameter intervals must meet exactly")
 
     @classmethod
-    def from_curve(cls, id, curve, t_range=(0., 1.)):
-        return cls(id, (CurveSpan(curve, t_range),))
+    def from_curve(cls, id, curve, t_range=(0., 1.), *, provenance=_AUTO):
+        if provenance is _AUTO:
+            provenance = capture_provenance()
+        return cls(id, (CurveSpan(curve, t_range, provenance=provenance),), provenance=provenance)
 
     @property
     def t_range(self):
@@ -155,6 +162,7 @@ class SourceSegment:
 @dataclass(frozen=True)
 class Contour:
     segments: tuple[SourceSegment, ...]
+    provenance: SourceLocation | None = provenance_field()
 
     def __post_init__(self):
         object.__setattr__(self, "segments", tuple(self.segments))
@@ -165,6 +173,7 @@ class Contour:
 @dataclass(frozen=True)
 class Path:
     contours: tuple[Contour, ...]
+    provenance: SourceLocation | None = provenance_field()
     fill_rule: Literal["even_odd", "nonzero"] = "even_odd"
     tolerance: float = 1e-4
     _segments: dict = field(init=False, repr=False, compare=False)
@@ -246,11 +255,13 @@ class Path:
             raise AzimuthError(f"Azimuth root {root} does not exist on {segment_id!r}")
         return roots[root]
 
-    def offset(self, distance: float) -> "OffsetBoundary":
+    def offset(self, distance: float, *, provenance=_AUTO) -> "OffsetBoundary":
         """Return oriented analytic boundary pieces at signed distance from this path."""
         from ._offset import offset_path
 
-        return offset_path(self, distance)
+        if provenance is _AUTO:
+            provenance = capture_provenance()
+        return offset_path(self, distance, provenance=provenance)
 
     def rotated(self, angle: "Angle | float", *, about: complex = 0j) -> "Path":
         """Rotate counterclockwise about an XY point using an Angle or numeric degrees."""
@@ -260,9 +271,9 @@ class Path:
         if rotation.unit == 1 and rotation.translation == 0:
             return self
         contours = tuple(
-            Contour(tuple(SourceSegment(segment.id, tuple(span._rotated(rotation)
-                                                         for span in segment.spans))
-                          for segment in contour.segments))
+            replace(contour, segments=tuple(
+                replace(segment, spans=tuple(span._rotated(rotation) for span in segment.spans))
+                for segment in contour.segments))
             for contour in self.contours
         )
         segments = {segment.id: (segment, index)
@@ -334,6 +345,7 @@ class OffsetBoundary:
     path: Path
     distance: float
     rings: tuple[tuple[BoundaryPiece, ...], ...]
+    provenance: SourceLocation | None = provenance_field()
 
     def frame(self, address: SourceAddress | JoinAddress) -> Frame:
         if isinstance(address, SourceAddress):

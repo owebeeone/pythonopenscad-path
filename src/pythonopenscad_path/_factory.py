@@ -7,6 +7,7 @@ import math
 from types import MappingProxyType
 from typing import Literal
 
+from ._provenance import SourceLocation, provenance_field
 from ._path import JoinAddress, OffsetBoundary, Path, SourceAddress
 
 
@@ -54,6 +55,7 @@ class PathFactoryApex:
 
     position: float
     point: complex
+    provenance: SourceLocation | None = provenance_field()
 
     def __post_init__(self):
         point = complex(self.point)
@@ -69,6 +71,7 @@ class PathFactoryLayer:
 
     position: float
     outline: Path | OffsetBoundary
+    provenance: SourceLocation | None = provenance_field()
     contours: Mapping[str, PathAddress] = field(default_factory=dict)
 
     def __post_init__(self):

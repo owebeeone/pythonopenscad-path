@@ -296,7 +296,7 @@ def _stitch(pieces, precision):
     return tuple(rings)
 
 
-def offset_path(path, distance):
+def offset_path(path, distance, *, provenance=None):
     if not math.isfinite(distance):
         raise ValueError("Offset distance must be finite")
     if distance and math.ulp(abs(distance)) > path._precision / 8:
@@ -308,4 +308,4 @@ def offset_path(path, distance):
     else:
         rings = tuple(tuple(candidate.piece(*candidate.span.t_range) for candidate in ring)
                       for ring in candidates)
-    return OffsetBoundary(path, distance, rings)
+    return OffsetBoundary(path, distance, rings, provenance=provenance)

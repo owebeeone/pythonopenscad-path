@@ -5,6 +5,7 @@ Canonical source: https://github.com/owebeeone/pythonopenscad-path
 The Python OpenSCAD distribution includes the license in pythonopenscad/LICENSE.
 """
 
+from ._provenance import SourceLocation, capture_provenance
 from ._curves import Arc, BezierSpan, CubicBezier, EllipticalArc, Line, QuadraticBezier
 from ._dxf import dxf_to_contours
 from ._factory import PathAddress, PathFactory, PathFactoryApex, PathFactoryLayer, PathFactorySamplingContext
@@ -16,6 +17,7 @@ from ._path import (
 from ._svg import svg_to_contours
 
 __all__ = [
+    "SourceLocation", "capture_provenance",
     "Arc", "AzimuthError", "BezierSpan", "BoundaryAnchorError", "BoundaryPiece",
     "BoundarySample", "Contour", "CubicBezier", "CurveSpan", "EllipticalArc",
     "Frame", "JoinAddress", "JoinId", "Line", "OffsetBoundary", "Path",

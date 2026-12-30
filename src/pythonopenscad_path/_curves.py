@@ -7,6 +7,8 @@ from numbers import Real
 
 import numpy as np
 
+from ._provenance import SourceLocation, provenance_field
+
 
 IDENTITY = (1., 0., 0., 1., 0., 0.)
 Affine = tuple[float, float, float, float, float, float]
@@ -28,7 +30,10 @@ def _xy(values):
     return values.view(np.float64).reshape(-1, 2)
 
 
+@dataclass(frozen=True)
 class _Curve:
+    provenance: SourceLocation | None = provenance_field()
+
     @property
     def _native(self):
         return self
@@ -117,7 +122,7 @@ class _RotatedCurve(_Curve):
             rotation = _Rotation(rotation.unit * curve.rotation.unit,
                                  rotation.point(curve.rotation.translation))
             curve = curve.curve
-        return cls(curve, rotation)
+        return cls(curve, rotation, provenance=curve.provenance)
 
     @property
     def _native(self):
@@ -364,7 +369,8 @@ class EllipticalArc(_EllipticalCurve):
 
     def reversed(self):
         return EllipticalArc(self.center, self.x_axis, self.y_axis,
-                             self.start_angle + self.sweep_angle, -self.sweep_angle)
+                             self.start_angle + self.sweep_angle, -self.sweep_angle,
+                             provenance=self.provenance)
 
 
 Segment = Move | Line | QuadraticBezier | CubicBezier | Arc | EllipticalArc | BezierSpan

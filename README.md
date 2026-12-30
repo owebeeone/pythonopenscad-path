@@ -308,3 +308,36 @@ regular package release carries the converter.
 
 Python OpenSCAD Path is licensed under LGPL-2.1-or-later, the same license
 as Python OpenSCAD. See [LICENSE](LICENSE) for the GNU LGPL 2.1 text.
+
+### Track the caller of a path operation
+
+Analytic curve constructors, CurveSpan, SourceSegment (including
+`from_curve`), Contour, Path, `Path.offset`, PathFactoryLayer and PathFactoryApex
+record their caller in `.provenance`. A SourceLocation contains a filename,
+one-based line number and optional end line. Its fields work with the
+`filename` and `lineno` convention used by Python traceback summaries.
+No live frames are retained. Rotations preserve the original definitions.
+Source addresses continue to identify geometry independently of code locations.
+
+For adapters, the keyword-only `provenance=` argument supplies the location
+directly and skips automatic capture. Pass `None` explicitly when the caller is
+unknown. For example, an adapter that has saved an authoring trace can use
+`site = SourceLocation.from_trace(trace)`, then supply `provenance=site` to
+both the curve and the segment. New wrappers can use the same mechanism.
+
+```python
+from pythonopenscad_path import Line, SourceSegment, capture_provenance
+
+def named_line(name, start, end):
+    site = capture_provenance()  # caller of named_line
+    curve = Line(start, end, provenance=site)
+    return SourceSegment.from_curve(name, curve, provenance=site)
+
+edge = named_line("bottom", 0j, 10+0j)
+assert edge.provenance == edge.spans[0].curve.provenance
+```
+
+Locations are excluded from dataclass comparison, hashing and repr. Raw
+filenames may contain local paths. Map them to verified repository-relative
+paths before publishing. Automatic capture requires Python frame support and
+returns None when the frame is unavailable.
