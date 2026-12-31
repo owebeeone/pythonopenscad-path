@@ -305,6 +305,10 @@ where they describe the same feature.
   A consumer can insert and pin those vertices even when their parameters or
   source IDs change. Use one-sided source addresses when selecting a side
   of a curve junction.
+- `corners(r)` optionally maps names to the addresses of corners that begin or
+  end along the sweep. Where only one of two adjacent layers has a name, a
+  consumer adds a point beside that corner to the other layer. Corners are not
+  pinned, so they can move past the features named by `boundaries(r)`.
 
 Use `PathFactoryApex(position, point)` from `layer(0)` or `layer(1)` when
 the contour collapses to one finite local XY point. The position has the same

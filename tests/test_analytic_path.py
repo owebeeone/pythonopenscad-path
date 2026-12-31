@@ -417,3 +417,40 @@ def test_numeric_degrees_and_linear_angles_rotate_equivalently(rotation):
         in_radians = shape.rotated(linear_angle(radians=radians), about=pivot)
         assert_bounds(rotated.bounds(), in_radians.bounds())
         assert_rotated_frame(shape.frame(address), rotated.frame(address), radians, pivot)
+
+
+def test_batched_outline_check_finds_the_same_contacts():
+    from itertools import pairwise
+    import random
+
+    import numpy as np
+    from pythonopenscad_path._topology import _uncertain_pairs, chord_contact, edge_pairs, edges
+
+    random.seed(4)
+    precision = 1e-9
+    contacts = 0
+    for _ in range(300):
+        rings = []
+        for _ in range(random.randint(1, 3)):
+            points = [complex(random.randint(0, 5), random.randint(0, 5))
+                      for _ in range(random.randint(3, 9))]
+            if all(a != b for a, b in pairwise([*points, points[0]])):
+                rings.append([*points, points[0]])
+        if not rings:
+            continue
+        records = [edge for i, points in enumerate(rings) for edge in edges(i, range(len(points)), points)]
+        order = {(edge.group, edge.index): i for i, edge in enumerate(records)}
+
+        def neighbors(a, b):
+            return a.group == b.group and (a.index - b.index) % a.count in (1, a.count - 1)
+
+        expected = {frozenset((order[a.group, a.index], order[b.group, b.index]))
+                    for a, b in edge_pairs(records, precision)
+                    if (contact := chord_contact(a, b, precision)) is not None
+                    and not (neighbors(a, b) and contact in ((0., 1.), (1., 0.)))}
+        found = {frozenset(pair) for pair in _uncertain_pairs(
+            np.array([edge.a for edge in records]), np.array([edge.b for edge in records]),
+            np.array([edge.group for edge in records]), precision)}
+        assert expected <= found
+        contacts += len(expected)
+    assert contacts > 100

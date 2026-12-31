@@ -35,6 +35,7 @@ def test_factory_evaluates_outline_and_derivative_between_render_samples():
     assert factory.layer(r).outline.frame(address).position == pytest.approx(2.064)
     assert factory.derivative(r, address) == pytest.approx((.6, 0., 8.8))
     assert factory.boundaries(r)["front-right"] == SourceAddress("0", 1., "left")
+    assert factory.corners(r) == {}
 
 
 def test_factory_layer_checks_and_snapshots_contour_selectors():
