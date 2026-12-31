@@ -2,7 +2,7 @@
 
 Path provides analytic curves, offsets, anchors and SVG/DXF conversion.
 For modeling, use `pythonopenscad.path` and the
-[Python OpenSCAD sweep guide](https://github.com/owebeeone/pythonopenscad#extrude-an-analytic-path).
+[Python OpenSCAD sweep guide](https://owebeeone.github.io/pythonopenscad/guides/curves/#extrude-an-analytic-path).
 The examples below use the low-level package from this source checkout.
 
 ## Convert a drawing
@@ -275,7 +275,7 @@ and DXF import functions continue to return sampled polygon rings.
 
 ### Variable sweep outlines with PathFactory
 
-See the [worked factory example](https://github.com/owebeeone/pythonopenscad#vary-an-outline-with-a-pathfactory)
+See the [worked factory example](https://owebeeone.github.io/pythonopenscad/guides/curves/#vary-an-outline-with-a-pathfactory)
 for a widening section with an exact wall derivative.
 
 Subclass `PathFactory` to describe an outline that changes along a sweep.
