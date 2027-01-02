@@ -13,8 +13,23 @@ def test_circle_uses_fragment_rule_and_restricts_to_arc_interval():
     arc = EllipticalArc(0j, 2, 2j, 0., math.pi / 2)
     assert len(arc.sample_parameters(fa=30)) == 4  # 12 over a turn, 3 over this quarter
     assert len(arc.sample_parameters(fs=math.pi / 2)) == 3  # 8 over a turn
-    assert len(arc.sample_parameters(fa=30, fs=math.pi / 2)) == 3
+    assert len(arc.sample_parameters(fa=30, fs=math.pi / 2)) == 4  # meets both
+    assert len(arc.sample_parameters(fa=60, fs=math.pi / 2)) == 3
     assert len(arc.sample_parameters(fa=360)) == 3  # Five-fragment floor over a turn.
+
+
+@pytest.mark.parametrize("fa, fs", [(12, 2.), (12, .5), (40, .5), (5, 4.)])
+@pytest.mark.parametrize("minor", [10., 9.99, 5.])
+@pytest.mark.parametrize("sweep", [math.tau, -2.])
+def test_circles_and_ellipses_meet_both_limits(fa, fs, minor, sweep):
+    curve = EllipticalArc(0j, 10 + 0j, minor * 1j, .3, sweep)
+    parameters = curve.sample_parameters(fa=fa, fs=fs)
+    fine = np.linspace(parameters[:-1], parameters[1:], 65, axis=1)
+    points, tangents = curve.evaluate(fine, direction="tangent")
+    lengths = np.linalg.norm(np.diff(points, axis=1), axis=-1).sum(axis=1)
+    dots = np.clip((tangents[:, 0] * tangents[:, -1]).sum(axis=-1), -1., 1.)
+    assert lengths.max() <= fs * (1 + 1e-9)
+    assert np.degrees(np.arccos(dots)).max() <= fa * (1 + 1e-9)
 
 
 def test_spline_probes_interior_turn_with_matching_end_tangents():

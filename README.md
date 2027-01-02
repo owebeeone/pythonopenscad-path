@@ -191,12 +191,12 @@ curve also provides `sample_parameters(fa=..., fs=...)` in its local
 `[0, 1]` domain. Omitting the settings from boundary sampling keeps the
 chord-tolerance sampler.
 
-For a circle, the full-turn fragment count follows the OpenSCAD rule:
-take the smaller of `360/fa` and `circumference/fs`, round up with a floor
-of five, and scale that count to the retained arc before rounding up again.
-An omitted setting is left out of the comparison. Tiny circles use the
-OpenSCAD three-fragment rule. For other curves, subdivision estimates
-interior tangent turn and arc length and meets both supplied limits.
+Curves meet both supplied limits. For a circle, take the larger of `360/fa`
+and `circumference/fs`, round up with a floor of five, and scale that count
+to the retained arc before rounding up again. OpenSCAD's `$fa` and `$fs` rule
+takes the smaller count instead. An omitted setting is left out of the
+comparison. Tiny circles use the OpenSCAD three-fragment rule. For other
+curves, subdivision estimates interior tangent turn and arc length.
 Lines respond to length only. The estimates use finite probes and subdivision
 limits. Boundary samples retain the original piece endpoints and addresses.
 
